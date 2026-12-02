@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080d">
+<title>ENV / STATION · STM32 + DHT11</title>
+<style>
+  :root{
+    --bg:#05080d; --panel:#0a111c; --line:#16233a;
+    --text:#dbe7f3; --dim:#6b7f9b; --teal:#2de0b8; --blue:#4fa3ff;
+    --amber:#ffb648; --red:#ff5f6d; --green:#2de08a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  html,body{overflow-x:hidden}
+  body{min-height:100vh;background:
+    radial-gradient(900px 480px at 10% -8%, rgba(45,224,184,.09), transparent 62%),
+    radial-gradient(760px 420px at 100% 0%, rgba(79,163,255,.08), transparent 58%), var(--bg)}
+  .wrap{max-width:560px;margin:0 auto;padding:14px 18px 34px}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    padding:6px 0 16px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:baseline;gap:9px;letter-spacing:.2em;font-weight:600;font-size:14px;color:var(--teal)}
+  .brand span{color:var(--dim);letter-spacing:.16em;font-size:10.5px;font-weight:500}
+
+  .hero{padding:22px 0 20px}
+  .kicker{font-size:10.5px;letter-spacing:.22em;color:var(--dim);margin-bottom:14px}
+  h1{font-size:32px;line-height:1.25;margin:0 0 12px;font-weight:700;letter-spacing:.02em}
+  .sub{font-size:13.5px;color:#8c9cb3;line-height:1.7;margin:0 0 16px}
+  .chip{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#9fb2c8;
+    border:1px solid var(--line);background:rgba(13,22,36,.7);border-radius:999px;padding:6px 12px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(45,224,138,.13)}
+  .dot.bad{background:var(--red);box-shadow:0 0 0 4px rgba(255,95,109,.13)}
+  .dot.warn{background:var(--amber);box-shadow:0 0 0 4px rgba(255,182,72,.13)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.42}}
+  .dot.live{animation:pulse 2s infinite}
+
+  hr{border:0;border-top:1px solid var(--line);margin:0}
+
+  .metric{padding:20px 0 18px}
+  .mlabel{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#9fb2c8}
+  .mlabel em{font-style:normal;font-size:10.5px;letter-spacing:.2em;color:#4e6079}
+  .mbody{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin:8px 0 10px}
+  .value{font-family:"SF Mono",ui-monospace,Consolas,monospace;font-weight:600;line-height:.95;
+    font-size:clamp(44px,13.5vw,84px);letter-spacing:-.03em;min-width:0}
+  .value small{font-size:.3em;font-weight:500;margin-left:4px;letter-spacing:0;color:#8c9cb3}
+  .tval{color:var(--teal);text-shadow:0 0 34px rgba(45,224,184,.2)}
+  .hval{color:var(--blue);text-shadow:0 0 34px rgba(79,163,255,.18)}
+  .spark{width:96px;height:48px;flex:0 0 auto;opacity:.95}
+  .mm{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#5d708a;letter-spacing:.07em}
+
+  .section{padding:18px 0 8px}
+  .shead{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;color:#c3d2e4}
+  .shead span{font-size:11px;color:#4e6079;letter-spacing:.12em}
+  .legend{display:flex;gap:16px;font-size:11.5px;color:#7b8ea6;margin:10px 0 6px}
+  .legend i{display:inline-block;width:15px;height:2px;vertical-align:middle;margin-right:7px;border-radius:2px}
+  canvas.big{width:100%;height:230px;display:block;margin-top:2px}
+  .axis{display:flex;justify-content:space-between;font-family:ui-monospace,Consolas,monospace;
+    font-size:10.5px;color:#4e6079;margin-top:6px}
+
+  .meta{display:grid;grid-template-columns:1fr 1fr;gap:15px 16px;padding:20px 0 4px;border-top:1px solid var(--line);margin-top:16px}
+  .meta div span{display:block;font-size:10.5px;color:#5d708a;letter-spacing:.1em;margin-bottom:5px}
+  .meta div b{font-family:ui-monospace,Consolas,monospace;font-weight:600;font-size:14.5px;letter-spacing:.02em}
+  .ok{color:var(--green)} .warn{color:var(--amber)} .bad{color:var(--red)}
+
+  .sync-btn{width:100%;margin-top:18px;padding:15px;border-radius:12px;cursor:pointer;
+    border:1px solid rgba(45,224,184,.34);background:rgba(45,224,184,.09);color:#c6f8ea;
+    font-size:15px;letter-spacing:.04em;transition:.18s}
+  .sync-btn:hover{background:rgba(45,224,184,.17)}
+  .sync-btn:disabled{opacity:.45;cursor:not-allowed}
+  .sync-msg{margin-top:11px;font-size:12px;color:#6b7f9b;text-align:center;min-height:18px;line-height:1.6}
+  .sync-msg.ok{color:var(--green)} .sync-msg.bad{color:var(--red)} .sync-msg.pending{color:var(--amber)}
+
+  .log{margin-top:12px;max-height:80px;overflow:auto;font-family:ui-monospace,Consolas,monospace;
+    font-size:10.5px;color:#5d708a;line-height:1.75}
+  .log b{color:var(--amber);font-weight:500}
+
+  footer{margin-top:22px;padding-top:14px;border-top:1px solid var(--line);
+    display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;
+    font-size:10px;color:#3c4c63;letter-spacing:.12em;line-height:1.8}
+  @media (max-width:420px){
+    .brand span{display:none}
+    .mlabel em{letter-spacing:.12em}
+    footer{flex-direction:column}
+  }
+  .stale .value{filter:saturate(.3);opacity:.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">ENV / STATION <span>STM32 · DHT11</span></div>
+    <div class="chip" style="padding:4px 10px"><span id="dot" class="dot live"></span><span id="liveText" style="font-size:11px;letter-spacing:.04em">连接中…</span></div>
+  </header>
+
+  <section class="hero">
+    <div class="kicker">LOCAL ENVIRONMENT TELEMETRY</div>
+    <h1>感知此刻的环境</h1>
+    <p class="sub">温度与湿度，来自开发板的实时测量。<br>每秒刷新，数据经串口汇总到这台电脑。</p>
+    <div class="chip"><span class="dot live"></span><span id="liveText2">实时连接 · 每秒刷新</span></div>
+  </section>
+
+  <hr>
+
+  <section class="metric" id="leftCard">
+    <div class="mlabel"><span>环境温度</span><em>TEMPERATURE</em></div>
+    <div class="mbody">
+      <div class="value tval"><span id="temp">--.-</span><small>°C</small></div>
+      <canvas class="spark" id="sparkT" width="264" height="112"></canvas>
+    </div>
+    <div class="mm" id="tempMM">MIN --.- / MAX --.-</div>
+  </section>
+
+  <hr>
+
+  <section class="metric">
+    <div class="mlabel"><span>相对湿度</span><em>HUMIDITY</em></div>
+    <div class="mbody">
+      <div class="value hval"><span id="humi">--.-</span><small>%RH</small></div>
+      <canvas class="spark" id="sparkH" width="264" height="112"></canvas>
+    </div>
+    <div class="mm" id="humiMM">MIN --.- / MAX --.-</div>
+  </section>
+
+  <hr>
+
+  <section class="section">
+    <div class="shead">环境趋势 <span id="samples">0 SAMPLES</span></div>
+    <div class="legend">
+      <span><i style="background:var(--teal)"></i>温度 °C</span>
+      <span><i style="background:var(--blue)"></i>湿度 %RH</span>
+    </div>
+    <canvas class="big" id="chart"></canvas>
+    <div class="axis"><span id="t0">--:--:--</span><span>各曲线独立量程</span><span id="t1">--:--:--</span></div>
+  </section>
+
+  <div class="meta">
+    <div><span>电脑收到数据的时间</span><b id="rxTime">--:--:--</b></div>
+    <div><span>采集序号</span><b id="seq">--</b></div>
+    <div><span>传感器状态</span><b id="sensor">--</b></div>
+    <div><span>数据时效</span><b id="age">--</b></div>
+    <div><span>链路</span><b id="link">未连接</b></div>
+    <div><span>最近一次 ACK</span><b id="ackTime">--</b></div>
+  </div>
+
+  <button class="sync-btn" id="syncBtn">使用上位机时间校准开发板</button>
+  <div class="sync-msg" id="syncMsg">尚未校时</div>
+
+  <div class="log" id="log">（暂无 ERR 事件）</div>
+
+  <footer>
+    <span>SERIAL TO WEB · LOCAL NETWORK · 115200 BPS</span>
+    <span id="metaRight">--</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var last = null;
+  var chart = document.getElementById('chart');
+  var sparkT = document.getElementById('sparkT');
+  var sparkH = document.getElementById('sparkH');
+
+  function $(id){ return document.getElementById(id); }
+  function fmt1(v){ return (v===null||v===undefined) ? '--.-' : (Math.round(v*10)/10).toFixed(1); }
+  function hhmmss(ts){
+    if(!ts) return '--:--:--';
+    var d = new Date(ts*1000);
+    return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
+  }
+  function prep(cv){
+    var dpr = window.devicePixelRatio || 1;
+    var w = cv.clientWidth || 300, h = cv.clientHeight || 56;
+    if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
+      cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    }
+    var c = cv.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    c.clearRect(0,0,w,h);
+    return {c:c, w:w, h:h};
+  }
+
+  /* 数值旁的小走势：只画线 + 末端点，无网格 */
+  function drawSpark(cv, hist, key){
+    var p = prep(cv), c = p.c, w = p.w, h = p.h;
+    if(!hist || hist.length < 2) return;
+    var min=1e9, max=-1e9, i;
+    for(i=0;i<hist.length;i++){ var v=hist[i][key]; if(v<min)min=v; if(v>max)max=v; }
+    if(max-min < 0.2){ max += 0.1; min -= 0.1; }
+    var pad = 6;
+    function X(i){ return pad + (w-2*pad)*i/(hist.length-1); }
+    function Y(v){ return h-pad - (h-2*pad)*(v-min)/(max-min); }
+    c.beginPath();
+    for(i=0;i<hist.length;i++){ var x=X(i), y=Y(hist[i][key]); if(i===0)c.moveTo(x,y); else c.lineTo(x,y); }
+    c.strokeStyle = (key==='t') ? '#2de0b8' : '#4fa3ff';
+    c.lineWidth = 1.6; c.lineJoin='round';
+    c.shadowColor = (key==='t') ? 'rgba(45,224,184,.6)' : 'rgba(79,163,255,.6)';
+    c.shadowBlur = 7;
+    c.stroke();
+    c.shadowBlur = 0;
+    c.beginPath(); c.arc(X(hist.length-1), Y(hist[hist.length-1][key]), 2.4, 0, Math.PI*2);
+    c.fillStyle = (key==='t') ? '#2de0b8' : '#4fa3ff'; c.fill();
+  }
+
+  function drawChart(hist){
+    var p = prep(chart), c = p.c, w = p.w, h = p.h;
+    var padL=6, padR=6, padT=8, padB=6;
+    var iw=w-padL-padR, ih=h-padT-padB;
+
+    c.strokeStyle='rgba(22,35,58,.95)'; c.lineWidth=1;
+    for(var g=0; g<=4; g++){
+      var y = padT + ih*g/4;
+      c.beginPath();
+      c.setLineDash((g===0||g===4) ? [] : [2,4]);
+      c.moveTo(padL, y+0.5); c.lineTo(padL+iw, y+0.5); c.stroke();
+    }
+    c.setLineDash([]);
+
+    if(!hist || hist.length < 2){
+      c.fillStyle='rgba(107,127,155,.75)';
+      c.font='12px ui-monospace, Consolas, monospace';
+      c.fillText('等待样本…', padL+6, padT+18);
+      return;
+    }
+
+    var n=hist.length, tmin=1e9,tmax=-1e9,hmin=1e9,hmax=-1e9,i;
+    for(i=0;i<n;i++){
+      var q=hist[i];
+      if(q.t<tmin)tmin=q.t; if(q.t>tmax)tmax=q.t;
+      if(q.h<hmin)hmin=q.h; if(q.h>hmax)hmax=q.h;
+    }
+    var tp=Math.max(0.4,(tmax-tmin)*0.18), hp=Math.max(0.4,(hmax-hmin)*0.18);
+    tmin-=tp; tmax+=tp; hmin-=hp; hmax+=hp;
+    function X(i){ return padL + iw*i/(n-1); }
+    function YT(v){ return padT + ih*(1-(v-tmin)/(tmax-tmin)); }
+    function YH(v){ return padT + ih*(1-(v-hmin)/(hmax-hmin)); }
+
+    function line(key, Y, color, glow){
+      c.beginPath();
+      for(i=0;i<n;i++){ var x=X(i), y=Y(hist[i][key]); if(i===0)c.moveTo(x,y); else c.lineTo(x,y); }
+      c.strokeStyle=color; c.lineWidth=1.8; c.lineJoin='round';
+      c.shadowColor=glow; c.shadowBlur=9; c.stroke(); c.shadowBlur=0;
+      c.beginPath(); c.arc(X(n-1), Y(hist[n-1][key]), 2.8, 0, Math.PI*2); c.fillStyle=color; c.fill();
+    }
+    line('t', YT, '#2de0b8', 'rgba(45,224,184,.55)');
+    line('h', YH, '#4fa3ff', 'rgba(79,163,255,.55)');
+  }
+
+  function render(s){
+    last = s;
+    var linkOk = s.link && s.link.connected;
+    var stale = !!s.stale;
+
+    document.body.classList.toggle('stale', stale);
+
+    var dot = $('dot');
+    dot.className = 'dot ' + (linkOk ? (stale ? 'warn' : 'live') : 'bad');
+
+    var text;
+    if(!linkOk){ text = (s.link && s.link.error) ? '串口断开' : '串口未连接'; }
+    else if(stale){ text = '数据已过期'; }
+    else { text = '实时连接 · 每秒刷新'; }
+    $('liveText').textContent = text;
+    $('liveText2').textContent = text;
+
+    var smp = s.sample || {};
+    $('temp').textContent = smp.t!==undefined ? fmt1(smp.t) : '--.-';
+    $('humi').textContent = smp.h!==undefined ? fmt1(smp.h) : '--.-';
+
+    var st = s.stats || {};
+    $('tempMM').textContent = 'MIN '+fmt1(st.t_min)+' / MAX '+fmt1(st.t_max);
+    $('humiMM').textContent = 'MIN '+fmt1(st.h_min)+' / MAX '+fmt1(st.h_max);
+    $('samples').textContent = (st.n||0)+' SAMPLES';
+
+    var map = {OK:'采集正常', ERR:'采集异常', STALE:'数据过期', WAIT:'等待首个样本'};
+    $('sensor').textContent = map[s.sensor] || (s.sensor||'--');
+    $('sensor').className = (s.sensor==='OK') ? 'ok' : (s.sensor==='STALE' ? 'bad' : 'warn');
+
+    if(s.age===null || s.age===undefined){ $('age').textContent='--'; }
+    else { $('age').textContent = (s.age<1?'0':Math.round(s.age))+' 秒前'; }
+    $('age').className = stale ? 'bad' : 'ok';
+
+    $('rxTime').textContent = smp.at ? hhmmss(smp.at) : '--:--:--';
+    $('seq').textContent = s.seq ? s.seq : '--';
+
+    $('link').textContent = linkOk ? (s.link.port||'已连接') : '未连接';
+    $('link').className = linkOk ? 'ok' : 'bad';
+
+    var ack = s.sync || {};
+    $('ackTime').textContent = ack.at ? ack.at.slice(11) : '--';
+
+    var msg = $('syncMsg');
+    if(ack.state==='ok'){ msg.className='sync-msg ok'; msg.textContent='开发板已确认校时：'+ack.text; }
+    else if(ack.state==='pending'){ msg.className='sync-msg pending'; msg.textContent='已排队（HTTP 202），等待开发板 ACK,TIME…'; }
+    else if(ack.state==='error'){ msg.className='sync-msg bad'; msg.textContent='开发板拒绝校时：'+ack.text; }
+    else { msg.className='sync-msg'; msg.textContent='尚未校时'; }
+
+    var hist = s.history || [];
+    drawChart(hist);
+    drawSpark(sparkT, hist, 't');
+    drawSpark(sparkH, hist, 'h');
+    if(hist.length){
+      $('t0').textContent = hhmmss(hist[0].at);
+      $('t1').textContent = hhmmss(hist[hist.length-1].at);
+    }
+
+    $('metaRight').textContent = s.server_time || '--';
+
+    var log = $('log');
+    if(s.errors && s.errors.length){
+      log.innerHTML = s.errors.map(function(e){ return '<div><b>'+e.at+'</b>  '+e.line+'</div>'; }).join('');
+    } else {
+      log.textContent = '（暂无 ERR 事件）';
+    }
+  }
+
+  function poll(){
+    fetch('/api/state', {cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(render)
+      .catch(function(){
+        $('dot').className='dot bad';
+        $('liveText').textContent='上位机服务不可用';
+        $('liveText2').textContent='上位机服务不可用（server.py 是否还在运行？）';
+      });
+  }
+
+  $('syncBtn').addEventListener('click', function(){
+    var btn = this;
+    btn.disabled = true;
+    $('syncMsg').className='sync-msg pending';
+    $('syncMsg').textContent='正在提交校时请求…';
+    fetch('/api/settime', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+      .then(function(r){ return r.json().then(function(j){ return {code:r.status, body:j}; }); })
+      .then(function(res){
+        if(res.code===202){
+          $('syncMsg').className='sync-msg pending';
+          $('syncMsg').textContent='已排队（HTTP 202），等待开发板 ACK,TIME…';
+        }else{
+          $('syncMsg').className='sync-msg bad';
+          $('syncMsg').textContent='提交失败：'+(res.body.error||('HTTP '+res.code));
+        }
+      })
+      .catch(function(e){
+        $('syncMsg').className='sync-msg bad';
+        $('syncMsg').textContent='提交失败：'+e;
+      })
+      .then(function(){ setTimeout(function(){ btn.disabled=false; }, 1500); });
+  });
+
+  poll();
+  setInterval(poll, 1000);
+  window.addEventListener('resize', function(){ if(last) render(last); });
+})();
+</script>
+</body>
+</html>
